@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT岗位记录系统</title>
+    <!-- 引入Element UI样式 -->
+    <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
+    <!-- 引入ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.2/dist/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: white;
+            border-radius: 4px;
+            padding: 20px;
+            box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        .chart-container {
+            height: 400px;
+            margin-top: 20px;
+        }
+        .form-item {
+            margin-bottom: 20px;
+        }
+        .tag-cloud {
+            height: 400px;
+            margin-top: 20px;
+        }
+        .recommendations {
+            margin-top: 20px;
+        }
+        .recommendation-item {
+            margin-bottom: 10px;
+        }
+        .course-cards {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 10px;
+        }
+        .course-card {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            width: calc(33.333% - 10px);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .course-card:hover {
+            background: #e9ecef;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .course-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: #495057;
+        }
+        /* 课程推荐搜索和分页控件样式 */
+        .recommendation-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .search-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .pagination-info {
+            font-size: 14px;
+            color: #6c757d;
+            white-space: nowrap;
+        }
+        .recommendation-pagination {
+            display: flex;
+            justify-content: center;
+            margin-top: 30px;
+        }
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .recommendation-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .search-box {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .search-box el-input, .search-box el-button {
+                width: 100% !important;
+                margin-right: 0 !important;
+                margin-bottom: 10px;
+            }
+            .pagination-info {
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="header">
+            <h1>IT岗位记录系统(20234029 刘宇恒)</h1>
+        </div>
+        
+        <!-- 添加岗位按钮 -->
+        <div class="card">
+            <el-button type="primary" @click="showAddDialog">添加岗位</el-button>
+        </div>
+        
+        <!-- 添加/编辑岗位对话框 -->
+          <el-dialog :title="isEditing ? '编辑岗位' : '添加岗位'" :visible.sync="dialogVisible" width="50%">
+            <el-form :model="jobForm" label-width="100px">
+                <el-form-item label="企业名称">
+                    <el-input v-model="jobForm.company_name" placeholder="请输入企业名称"></el-input>
+                </el-form-item>
+                <el-form-item label="岗位名称">
+                    <el-input v-model="jobForm.position_name" placeholder="请输入岗位名称"></el-input>
+                </el-form-item>
+                <el-form-item label="薪资">
+                    <el-input v-model="jobForm.salary" placeholder="例如：15K-25K"></el-input>
+                </el-form-item>
+                <el-form-item label="具体要求">
+                    <el-input 
+                        type="textarea" 
+                        :rows="4" 
+                        v-model="jobForm.requirements" 
+                        placeholder="请输入岗位具体要求">
+                    </el-input>
+                </el-form-item>
+                <el-form-item label="标签">
+                    <el-select 
+                        v-model="jobForm.tag_ids" 
+                        multiple 
+                        filterable 
+                        placeholder="请选择标签">
+                        <el-option
+                            v-for="tag in tags"
+                            :key="tag.id"
+                            :label="tag.name"
+                            :value="tag.id">
+                        </el-option>
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="cancelDialog">取 消</el-button>
+                <el-button type="primary" @click="saveJob">{{ isEditing ? '更新岗位' : '添加岗位' }}</el-button>
+            </span>
+        </el-dialog>
+        
+        <!-- 岗位列表和筛选 -->
+        <div class="card">
+            <h2>岗位列表</h2>
+            <el-form :inline="true" :model="searchForm" class="demo-form-inline">
+                <el-form-item label="企业名称">
+                    <el-input v-model="searchForm.company_name" placeholder="企业名称"></el-input>
+                </el-form-item>
+                <el-form-item label="岗位名称">
+                    <el-input v-model="searchForm.position_name" placeholder="岗位名称"></el-input>
+                </el-form-item>
+                <el-form-item label="薪资范围">
+                    <el-input v-model="searchForm.salary_min" placeholder="最低薪资" style="width: 100px;"></el-input>
+                    <span style="margin: 0 10px;">-</span>
+                    <el-input v-model="searchForm.salary_max" placeholder="最高薪资" style="width: 100px;"></el-input>
+                </el-form-item>
+                <el-form-item label="标签">
+                    <el-select 
+                        v-model="searchForm.tags" 
+                        multiple 
+                        filterable 
+                        placeholder="选择标签">
+                        <el-option
+                            v-for="tag in tags"
+                            :key="tag.id"
+                            :label="tag.name"
+                            :value="tag.name">
+                        </el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="primary" @click="searchJobs">搜索</el-button>
+                    <el-button @click="resetSearch">重置</el-button>
+                </el-form-item>
+            </el-form>
+            
+            <el-table :data="jobs" style="width: 100%" border>
+                <el-table-column prop="company_name" label="企业名称" width="180"></el-table-column>
+                <el-table-column prop="position_name" label="岗位名称" width="180"></el-table-column>
+                <el-table-column prop="salary" label="薪资" width="120"></el-table-column>
+                <el-table-column prop="requirements" label="具体要求" show-overflow-tooltip></el-table-column>
+                <el-table-column label="标签" width="200">
+                    <template slot-scope="scope">
+                        <el-tag 
+                            v-for="tag in scope.row.tags" 
+                            :key="tag" 
+                            size="mini" 
+                            style="margin-right: 5px;">
+                            {{ tag }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="操作" width="150">
+                    <template slot-scope="scope">
+                        <el-button size="mini" @click="editJob(scope.row)">编辑</el-button>
+                        <el-button size="mini" type="danger" @click="deleteJob(scope.row.id)">删除</el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+        </div>
+        
+        <!-- 标签统计图表 -->
+        <div class="card">
+            <h2>标签统计</h2>
+            <div id="tagChart" class="chart-container"></div>
+        </div>
+        
+        <!-- 技术要求词云图 -->
+        <div class="card">
+            <h2>技术要求词云</h2>
+            <div id="wordCloud" class="tag-cloud"></div>
+        </div>
+        
+        <!-- 课程推荐 -->
+        <div class="card">
+            <h2>课程推荐</h2>
+            <!-- 搜索和分页控件 -->
+            <div class="recommendation-controls">
+                <div class="search-box">
+                    <el-input 
+                        v-model="recommendationSearch" 
+                        placeholder="搜索标签或课程名称" 
+                        style="width: 300px; margin-right: 10px;"
+                        @keyup.enter.native="searchRecommendations">
+                        <el-button slot="append" icon="el-icon-search" @click="searchRecommendations"></el-button>
+                    </el-input>
+                    <el-button @click="resetRecommendationSearch">重置</el-button>
+                </div>
+                <div class="pagination-info">
+                    共 {{ recommendationTotalItems }} 个课程，第 {{ recommendationPage }} / {{ recommendationTotalPages }} 页
+                </div>
+            </div>
+            
+            <!-- 课程推荐内容 -->
+            <div class="recommendations">
+                <div 
+                    v-for="(courses, tag) in recommendations" 
+                    :key="tag" 
+                    class="recommendation-item">
+                    <h3>{{ tag }}相关课程</h3>
+                    <div class="course-cards">
+                        <div 
+                            v-for="course in courses" 
+                            :key="course.title" 
+                            class="course-card"
+                            @click="openCourse(course.url)">
+                            <div class="course-title">{{ course.title }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 分页控件 -->
+            <div class="recommendation-pagination" v-if="recommendationTotalPages > 1">
+                <el-pagination
+                    @current-change="changeRecommendationPage"
+                    :current-page="recommendationPage"
+                    :page-size="recommendationPerPage"
+                    :total="recommendationTotalItems"
+                    layout="prev, pager, next, jumper"
+                    background>
+                </el-pagination>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入Vue和Element UI -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
+    <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts-wordcloud@2.0.0/dist/echarts-wordcloud.min.js"></script>
+    <script>
+        new Vue({
+            el: '#app',
+            data: {
+                jobs: [],
+                tags: [],
+                jobForm: {
+                    id: null,
+                    company_name: '',
+                    position_name: '',
+                    salary: '',
+                    requirements: '',
+                    tag_ids: []
+                },
+                searchForm: {
+                    company_name: '',
+                    position_name: '',
+                    salary_min: '',
+                    salary_max: '',
+                    tags: []
+                },
+                // 课程推荐相关数据
+                recommendationSearch: '',
+                recommendationPage: 1,
+                recommendationPerPage: 6,
+                recommendationTotalItems: 0,
+                recommendationTotalPages: 0,
+                recommendations: {},
+                isEditing: false,
+                dialogVisible: false,
+                tagChart: null,
+                wordCloudChart: null
+            },
+            mounted() {
+                this.fetchTags();
+                this.fetchJobs();
+                this.fetchTagStats();
+                this.fetchRecommendations();
+                this.initCharts();
+            },
+            methods: {
+                // 获取所有标签
+                fetchTags() {
+                    fetch('/api/tags')
+                        .then(response => response.json())
+                        .then(data => {
+                            this.tags = data;
+                        });
+                },
+                
+                // 获取岗位列表
+                fetchJobs() {
+                    const params = new URLSearchParams();
+                    if (this.searchForm.company_name) params.append('company_name', this.searchForm.company_name);
+                    if (this.searchForm.position_name) params.append('position_name', this.searchForm.position_name);
+                    if (this.searchForm.salary_min) params.append('salary_min', this.searchForm.salary_min);
+                    if (this.searchForm.salary_max) params.append('salary_max', this.searchForm.salary_max);
+                    if (this.searchForm.tags.length > 0) {
+                        this.searchForm.tags.forEach(tag => {
+                            params.append('tags', tag);
+                        });
+                    }
+                    
+                    fetch(`/api/jobs?${params.toString()}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            this.jobs = data;
+                            this.generateWordCloudData();
+                        });
+                },
+                
+                // 获取标签统计数据
+                fetchTagStats() {
+                    fetch('/api/tags/stats')
+                        .then(response => response.json())
+                        .then(data => {
+                            this.updateTagChart(data);
+                        });
+                },
+                
+                // 获取课程推荐
+                fetchRecommendations() {
+                    const params = new URLSearchParams();
+                    params.append('page', this.recommendationPage);
+                    params.append('per_page', this.recommendationPerPage);
+                    if (this.recommendationSearch) {
+                        params.append('search', this.recommendationSearch);
+                    }
+                    
+                    fetch(`/api/recommendations?${params.toString()}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            this.recommendations = data.recommendations;
+                            this.recommendationTotalItems = data.pagination.total_items;
+                            this.recommendationTotalPages = data.pagination.total_pages;
+                        });
+                },
+                
+                // 初始化图表
+                initCharts() {
+                    this.tagChart = echarts.init(document.getElementById('tagChart'));
+                    this.wordCloudChart = echarts.init(document.getElementById('wordCloud'));
+                },
+                
+                // 更新标签统计图表
+                updateTagChart(data) {
+                    this.$nextTick(() => {
+                        const chartDom = document.getElementById('tagChart');
+                        if (chartDom && data) {
+                            // 过滤掉数量为0的标签
+                            const filteredData = data.filter(item => item.count > 0);
+                            
+                            const myChart = echarts.init(chartDom);
+                            const option = {
+                                title: {
+                                    text: '岗位标签统计',
+                                    left: 'center'
+                                },
+                                tooltip: {
+                                    trigger: 'item',
+                                    formatter: '{a} <br/>{b} : {c} ({d}%)'
+                                },
+                                series: [{
+                                    name: '标签统计',
+                                    type: 'pie',
+                                    radius: '55%',
+                                    center: ['50%', '60%'],
+                                    data: filteredData.map(item => ({
+                                        name: item.name,
+                                        value: item.count
+                                    })),
+                                    emphasis: {
+                                        itemStyle: {
+                                            shadowBlur: 10,
+                                            shadowOffsetX: 0,
+                                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                                        }
+                                    }
+                                }]
+                            };
+                            myChart.setOption(option);
+                        }
+                    });
+                },
+
+                // 生成词云数据
+                generateWordCloudData() {
+                    // 基于已添加工作的标签生成词云
+                    const tagCount = {};
+                    this.jobs.forEach(job => {
+                        // 统计岗位标签
+                        if (job.tags && Array.isArray(job.tags)) {
+                            job.tags.forEach(tag => {
+                                tagCount[tag] = (tagCount[tag] || 0) + 1;
+                            });
+                        }
+                    });
+                    
+                    // 转换为词云需要的格式
+                    const wordCloudData = Object.keys(tagCount).map(tag => ({
+                        name: tag,
+                        value: tagCount[tag]
+                    }));
+                    
+                    this.updateWordCloudChart(wordCloudData);
+                },
+
+                // 更新词云图表
+                updateWordCloudChart(data) {
+                    this.$nextTick(() => {
+                        const chartDom = document.getElementById('wordCloud');
+                        if (chartDom && data) {
+                            const myChart = echarts.init(chartDom);
+                            const option = {
+                                title: {
+                                    text: '技术要求词云',
+                                    left: 'center'
+                                },
+                                series: [{
+                                    type: 'wordCloud',
+                                    gridSize: 20,
+                                    sizeRange: [12, 50],
+                                    rotationRange: [-90, 90],
+                                    shape: 'pentagon',
+                                    width: '100%',
+                                    height: '100%',
+                                    textStyle: {
+                                        normal: {
+                                            color: function () {
+                                                return 'rgb(' + [
+                                                    Math.round(Math.random() * 160),
+                                                    Math.round(Math.random() * 160),
+                                                    Math.round(Math.random() * 160)
+                                                ].join(',') + ')';
+                                            }
+                                        },
+                                        emphasis: {
+                                            shadowBlur: 10,
+                                            shadowColor: '#333'
+                                        }
+                                    },
+                                    data: data
+                                }]
+                            };
+                            myChart.setOption(option);
+                        }
+                    });
+                },
+                
+                // 保存岗位（添加或更新）
+                saveJob() {
+                    const url = this.isEditing ? `/api/jobs/${this.jobForm.id}` : '/api/jobs';
+                    const method = this.isEditing ? 'PUT' : 'POST';
+                    
+                    fetch(url, {
+                        method: method,
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(this.jobForm)
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            this.$message.success(this.isEditing ? '岗位更新成功' : '岗位添加成功');
+                            this.dialogVisible = false;
+                            this.resetForm();
+                            this.fetchJobs();
+                            this.fetchTagStats();
+                            // 自动更新词云图
+                            this.$nextTick(() => {
+                                this.generateWordCloudData();
+                            });
+                        } else {
+                            this.$message.error(data.error || '操作失败');
+                        }
+                    })
+                    .catch(error => {
+                        this.$message.error('操作失败：' + error.message);
+                    });
+                },
+                
+                // 编辑岗位
+                editJob(job) {
+                    this.isEditing = true;
+                    // 获取岗位详情（包括标签）
+                    fetch(`/api/jobs/${job.id}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            // 将标签ID转换为数组
+                            const tagIds = data.tags.map(tag => tag.id);
+                            this.jobForm = {
+                                id: data.id,
+                                company_name: data.company_name,
+                                position_name: data.position_name,
+                                salary: data.salary,
+                                requirements: data.requirements,
+                                tag_ids: tagIds
+                            };
+                            this.dialogVisible = true;
+                        });
+                },
+                
+                // 删除岗位
+                deleteJob(jobId) {
+                    this.$confirm('此操作将永久删除该岗位, 是否继续?', '提示', {
+                        confirmButtonText: '确定',
+                        cancelButtonText: '取消',
+                        type: 'warning'
+                    }).then(() => {
+                        fetch(`/api/jobs/${jobId}`, {
+                            method: 'DELETE'
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                this.$message.success('删除成功');
+                                this.fetchJobs();
+                                this.fetchTagStats();
+                            } else {
+                                this.$message.error(data.error || '删除失败');
+                            }
+                        })
+                        .catch(error => {
+                            this.$message.error('删除失败：' + error.message);
+                        });
+                    });
+                },
+                
+                // 搜索岗位
+                searchJobs() {
+                    this.fetchJobs();
+                },
+                
+                // 重置搜索表单
+                resetSearch() {
+                    this.searchForm = {
+                        company_name: '',
+                        position_name: '',
+                        salary_min: '',
+                        salary_max: '',
+                        tags: []
+                    };
+                    this.fetchJobs();
+                },
+                
+                // 显示添加岗位对话框
+                showAddDialog() {
+                    this.isEditing = false;
+                    this.jobForm = {
+                        id: null,
+                        company_name: '',
+                        position_name: '',
+                        salary: '',
+                        requirements: '',
+                        tag_ids: []
+                    };
+                    this.dialogVisible = true;
+                },
+                
+                // 取消对话框
+                cancelDialog() {
+                    this.dialogVisible = false;
+                    this.jobForm = {
+                        id: null,
+                        company_name: '',
+                        position_name: '',
+                        salary: '',
+                        requirements: '',
+                        tag_ids: []
+                    };
+                    this.isEditing = false;
+                },
+                
+                // 重置岗位表单
+                resetForm() {
+                    this.jobForm = {
+                        id: null,
+                        company_name: '',
+                        position_name: '',
+                        salary: '',
+                        requirements: '',
+                        tag_ids: []
+                    };
+                    this.isEditing = false;
+                },
+                
+                // 打开课程链接
+                openCourse(url) {
+                    if (url && url !== '#') {
+                        window.open(url, '_blank');
+                    } else {
+                        this.$message.warning('暂无课程链接');
+                    }
+                },
+                
+                // 搜索课程推荐
+                searchRecommendations() {
+                    this.recommendationPage = 1; // 重置到第一页
+                    this.fetchRecommendations();
+                },
+                
+                // 重置搜索
+                resetRecommendationSearch() {
+                    this.recommendationSearch = '';
+                    this.recommendationPage = 1;
+                    this.fetchRecommendations();
+                },
+                
+                // 切换页面
+                changeRecommendationPage(page) {
+                    this.recommendationPage = page;
+                    this.fetchRecommendations();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
